@@ -250,3 +250,11 @@ metadata:
 - **2026-11-24 17:37 无远控误判有会话——根因实锤并已修（分支 fix/overlay-zero-size，含 diag/overlay-window 的候选清单日志）**：机主报「没远控它也认为有」（且 17:05 报退出检测没成功，同一根）。诊断日志抓到元凶窗口：`layer=1001 #9039 0x0@(0,2560) 名=（空）`——向日葵未被控时就有一个图层 1001、尺寸 0x0 的占位窗口常驻在屏，overlay 判定只认 owner+图层，于是永久在场：空闲时误报连入建手机屏、真会话结束也判不了断开。修法：overlayVisible 追加窗口 bounds 宽高都 >0（真悬浮窗必有面积）；Sunlogin.swift 里「待核对」注释同步改为已核对结论。待机主在问题机验三件：空闲不再建屏、真连入照常检出、断开后撤屏。
 
 - **v2.7.4 已发布并验哈希（2026-11-24 17:52）**：overlay 误判修复合并 main（91df1ff），Release run 45368383334 经机主批准 release 环境后成功；六资产齐全，DMG 与 Windows zip 的 sha256sum -c 均 OK，update.json 为 2.7.4。feat/windows-app 已同步。待机主在另一台电脑实测三件（空闲不建屏/真连入检出/断开撤屏）。
+
+## 2026-11-30 · Windows 自动更新：其实已实现过，但只在启动时查（分支 feat/windows-update-periodic，未合并）
+
+- **机主问「Windows 版好像没有实现自动更新」**。查证：自动更新 2026-11-20 就已实现（commit 38c414e，windows/src/update.rs）：启动静默查 GitHub 最新 Release、比对编进程序的 VERSION，有新版 MessageBox 问、同意后下载 zip、按官方 .sha256 验包、解压、swap.ps1 等进程退出后替换 exe 并重启。Release 资产名 `Snug-Sunlogin-Windows-<版本>.zip` 与查询的 `Snug-Sunlogin-Windows-*.zip` 模式对得上。
+- **为什么机主感觉没有**：① 只在启动时查一次，ThinkBook 上的 fix1 测试版（报 v2.7.1）自 11-23 10:58 启动后连续跑了一周没重启，2.7.2/2.7.3/2.7.4 发了也收不到——日志里零条「更新」记录（失败会写日志，成功无新版不写）；② 驱动组删掉时手动「检查更新」按钮一并撤了，之后没有任何手动入口（取消提示里的「点『检查更新』还会再问」成了空话）；③ 该功能从未端到端实测过。
+- **本次修复（分支 feat/windows-update-periodic，commit a3b3f98）**：update.rs 抽出 `check_once`，启动查一次之外再起常驻线程每 6 小时静默复查（有新版才弹窗）；左上角图标菜单加顶层「检查更新」项（IDM_CHECK_UPDATE=0x0140，手动查走 manual=true，最新/失败都在日志区给说法）。Windows 构建 run 46376589550 绿；本机无 cargo，编译以该 run 为准。CI 里没有 Windows 常驻 job，靠 windows-app.yml（workflow_dispatch）验。
+- **待实测**：ThinkBook 上跑分支构建验证两点——菜单「检查更新」能触发查询；把版本做旧（或直接启现有的 2.7.0 exe）看 2.7.4 提示、下载、验包、换文件、重启全程。实测时 ThinkBook 正被机主用着（Codex 会话），不要在他工作时弹 UAC/更新窗，等他点头再测。合 main 与发版同样等他确认。
+- **自举问题仍在**：2.6.3 及更早版本没有更新器，装了旧版的用户需手动下载一次含更新器的版本，之后才能自动更新。
