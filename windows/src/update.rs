@@ -57,10 +57,27 @@ fn post(hwnd_raw: usize, msg: u32) {
     }
 }
 
+/// 定时复查间隔：只在启动时查一次不够——程序常驻好几天不重启时，
+/// 新版发了也收不到。6 小时一查，有新版才打扰用户，其余静默。
+const RECHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+
 /// 后台查新版。manual（用户点了「检查更新」）时没新版/失败也回消息让界面给个说法；
 /// 启动时的自动检查只在有新版时才打扰用户。
 pub fn spawn_check(hwnd_raw: usize, manual: bool) {
-    std::thread::spawn(move || match fetch_latest() {
+    std::thread::spawn(move || check_once(hwnd_raw, manual));
+}
+
+/// 常驻线程：每隔 6 小时静默复查一次新版，和启动那次一样的语义
+/// （没新版/失败都不弹窗，只写日志）。
+pub fn spawn_periodic_check(hwnd_raw: usize) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(RECHECK_INTERVAL);
+        check_once(hwnd_raw, false);
+    });
+}
+
+fn check_once(hwnd_raw: usize, manual: bool) {
+    match fetch_latest() {
         Ok(latest) if newer(current_version(), &latest.version) => {
             *PENDING.lock().unwrap() = Some(latest);
             post(hwnd_raw, WM_UPDATE_AVAILABLE);
@@ -77,7 +94,7 @@ pub fn spawn_check(hwnd_raw: usize, manual: bool) {
                 post(hwnd_raw, WM_UPDATE_FAILED);
             }
         }
-    });
+    }
 }
 
 fn fetch_latest() -> Result<Latest, String> {

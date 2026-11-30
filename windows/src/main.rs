@@ -65,6 +65,8 @@ const ID_LANG: i32 = 1010;
 const IDM_ADV_TEST: usize = 0x0110;
 const IDM_ADV_LAUNCHER: usize = 0x0120;
 const IDM_ADV_ONLY_VIRTUAL: usize = 0x0130;
+/// 左上角图标菜单里「检查更新」顶层项：驱动组删掉后手动检查只剩这一个入口。
+const IDM_CHECK_UPDATE: usize = 0x0140;
 /// 启动驱动检测的结果（wparam 1 = 驱动在，0 = 不在 → 直接开向导）
 const WM_DRIVER_CHECKED: u32 = WM_APP + 30;
 
@@ -1352,7 +1354,8 @@ fn persist_settings() {
     });
 }
 
-/// 左上角图标菜单（系统菜单）加「高级模式」子菜单：两个测试入口 +「仅输出虚拟屏」勾选项。
+/// 左上角图标菜单（系统菜单）加「高级模式」子菜单：两个测试入口 +「仅输出虚拟屏」勾选项，
+/// 再加一个顶层「检查更新」项——驱动组删掉后，手动检查更新只剩这一个入口。
 /// 系统菜单就是点标题栏左上角图标（或右击标题栏、任务栏图标）弹出的那个菜单。
 fn install_advanced_menu(hwnd: HWND) {
     unsafe {
@@ -1371,6 +1374,8 @@ fn install_advanced_menu(hwnd: HWND) {
             let label = display::wide(tr("高级模式", "Advanced"));
             let _ = AppendMenuW(sys, MF_SEPARATOR, 0, PCWSTR::null());
             let _ = AppendMenuW(sys, MF_POPUP, sub.0 as usize, PCWSTR(label.as_ptr()));
+            let upd = display::wide(tr("检查更新", "Check for updates"));
+            let _ = AppendMenuW(sys, MF_STRING, IDM_CHECK_UPDATE, PCWSTR(upd.as_ptr()));
         }
         MAIN.with(|c| {
             if let Some(s) = c.borrow_mut().as_mut() {
@@ -2150,8 +2155,10 @@ unsafe extern "system" fn main_wnd_proc(
             // 资源库的「全部」数据先在后台扫好缓存，用户点开时直接用，
             // 不用对着消失的悬浮图标干等（全量扫描一两秒起步）
             launcher::refresh_apps_cache_async();
-            // 启动后静默查一次新版：没有就不打扰，有才弹窗问
+            // 启动后静默查一次新版：没有就不打扰，有才弹窗问；
+            // 再起一个常驻线程每 6 小时复查一次，免得程序几天不重启就错过新版
             update::spawn_check(hwnd.0 as usize, false);
+            update::spawn_periodic_check(hwnd.0 as usize);
             // 配置向导：带 --guide 启动直接打开；否则每次启动都检测一遍驱动，
             // 状态区先挂「驱动检测中」，不在就直接开向导（不弹窗问）
             if GUIDE_REQUESTED.load(Ordering::Relaxed) {
@@ -2496,6 +2503,11 @@ unsafe extern "system" fn main_wnd_proc(
                 }
                 IDM_ADV_ONLY_VIRTUAL => {
                     toggle_only_virtual();
+                    LRESULT(0)
+                }
+                IDM_CHECK_UPDATE => {
+                    ui_log(tr("正在检查更新…", "Checking for updates…"));
+                    update::spawn_check(hwnd.0 as usize, true);
                     LRESULT(0)
                 }
                 _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
