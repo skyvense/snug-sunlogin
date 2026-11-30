@@ -178,21 +178,38 @@ fn prepare(latest: &Latest) -> Result<(), String> {
     }
     // 换文件脚本：等本进程退出 → 覆盖 exe 与安装脚本 → 重新拉起。
     // 本进程是管理员权限，拉起的 PowerShell 子进程继承权限，覆盖无需再提权。
-    // 发布 zip 里有一层版本目录，exe 不在解压根上，要递归找到它所在目录再整套换
+    // 发布 zip 里有一层版本目录，exe 不在解压根上，要递归找到它所在目录再整套换。
+    // 每一步都写 swap.log（和脚本放同一目录）：上次实测换文件静默失败、
+    // 老 exe 还在、新进程也没起来，查不到原因；有日志才能定位是没跑起来、
+    // 等进程超时、没找到 exe、还是复制被锁。复制重试 5 次，防退出瞬间文件锁未放。
     let swap = "param([int]$OldPid, [string]$Src, [string]$Dst)\n\
+        $log = Join-Path (Split-Path $PSCommandPath) 'swap.log'\n\
+        function Log($m) { Add-Content $log (\"$(Get-Date -Format HH:mm:ss) \" + $m) }\n\
+        try {\n\
+        Log \"swap 开始 pid=$OldPid src=$Src dst=$Dst\"\n\
         Wait-Process -Id $OldPid -Timeout 30 -ErrorAction SilentlyContinue\n\
+        Log \"旧进程已等完\"\n\
         Start-Sleep -Milliseconds 600\n\
-        $exe = Get-ChildItem $Src -Recurse -Filter 'SnugWindows.exe' | Select-Object -First 1\n\
-        if (-not $exe) { return }\n\
+        $exe = Get-ChildItem $Src -Recurse -Filter 'SnugWindows.exe' -ErrorAction Stop | Select-Object -First 1\n\
+        if (-not $exe) { Log \"没找到新 exe，退出\"; return }\n\
         $from = $exe.Directory.FullName\n\
-        Copy-Item $exe.FullName (Join-Path $Dst 'SnugWindows.exe') -Force\n\
+        Log \"新 exe 在 $from\"\n\
+        $ok = $false\n\
+        for ($i = 1; $i -le 5 -and -not $ok; $i++) {\n\
+        try { Copy-Item $exe.FullName (Join-Path $Dst 'SnugWindows.exe') -Force -ErrorAction Stop; $ok = $true } catch { Log \"复制第 $i 次失败：$($_.Exception.Message)\"; Start-Sleep -Seconds 1 }\n\
+        }\n\
+        if (-not $ok) { Log \"复制 5 次都失败，放弃，不拉起\"; return }\n\
+        Log \"exe 已替换\"\n\
         $s = Join-Path $from 'setup-virtual-display.ps1'\n\
         if (Test-Path $s) { Copy-Item $s (Join-Path $Dst 'setup-virtual-display.ps1') -Force }\n\
         foreach ($d in @('vdd', 'nefcon')) {\n\
         $sd = Join-Path $from $d\n\
         if (Test-Path $sd) { Copy-Item $sd (Join-Path $Dst $d) -Recurse -Force }\n\
         }\n\
-        Start-Process (Join-Path $Dst 'SnugWindows.exe')\n";
+        Log \"拉起新版\"\n\
+        Start-Process (Join-Path $Dst 'SnugWindows.exe')\n\
+        Log \"完成\"\n\
+        } catch { Log \"异常退出：$($_.Exception.Message)\" }\n";
     let swap_path = dir.join("swap.ps1");
     std::fs::write(&swap_path, swap).map_err(|e| tr_fmt!("写换文件脚本失败：{e}", "Writing the swap script failed: {e}"))?;
     let exe = std::env::current_exe().map_err(|e| tr_fmt!("找不到本程序路径：{e}", "Cannot find this program's path: {e}"))?;
