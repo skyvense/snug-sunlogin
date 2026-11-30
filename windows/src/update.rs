@@ -70,6 +70,8 @@ pub fn spawn_check(hwnd_raw: usize, manual: bool) {
 /// 常驻线程：每隔 6 小时静默复查一次新版，和启动那次一样的语义
 /// （没新版/失败都不弹窗，只写日志）。
 pub fn spawn_periodic_check(hwnd_raw: usize) {
+    // 启动时记一行，排障时凭日志就能确认定时复查的线程在跑。
+    crate::log::write(&tr_fmt!("自动更新定时复查已启动（每 6 小时）", "Update recheck started (every 6 hours)"));
     std::thread::spawn(move || loop {
         std::thread::sleep(RECHECK_INTERVAL);
         check_once(hwnd_raw, false);
