@@ -223,13 +223,18 @@ fn prepare(latest: &Latest) -> Result<(), String> {
 
 /// 不弹控制台窗口（和 devices::run 同一个值）。
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// 让子进程脱离父进程所在的作业对象（如果有的话）。
+const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
 /// 拉起换文件脚本（独立进程，不等它结束）；界面紧接着退出本进程，脚本等进程
 /// 退出后换文件并重新打开新版。
 /// 注意：不要用 DETACHED_PROCESS，也不要继承本进程的 stdio——本程序是无控制台
-/// 的 GUI 程序，继承来的 stdio 句柄是无效的，PowerShell 起不来，脚本一次都没跑
-/// 过（真机两次实测 swap.log 都没生成）。devices::run 用 CREATE_NO_WINDOW +
-/// 管道/空 stdio，一直能跑；这里跟它保持一致。子进程本就独立，不随父进程退出。
+/// 的 GUI 程序，继承来的 stdio 句柄是无效的，PowerShell 起不来。devices::run
+/// 用 CREATE_NO_WINDOW + 管道/空 stdio，一直能跑；这里跟它保持一致。
+/// 另外加 CREATE_BREAKAWAY_FROM_JOB：真机两次实测，换成 CREATE_NO_WINDOW +
+/// 空 stdio 后脚本还是没跑过（swap.log 没生成），怀疑本进程处在某个作业对象
+/// 里、退出时把刚拉起的子进程一起杀了；让子进程脱离作业对象再试。
+/// 拉起后把子进程 PID 写进日志，万一还不行能对得上。
 pub fn launch_swap() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let (swap, src, dst) = SWAP_JOB
@@ -237,7 +242,7 @@ pub fn launch_swap() -> Result<(), String> {
         .unwrap()
         .take()
         .ok_or(tr("没有待执行的更新", "No pending update"))?;
-    std::process::Command::new("powershell.exe")
+    let child = std::process::Command::new("powershell.exe")
         .args([
             "-NoProfile",
             "-ExecutionPolicy",
@@ -253,8 +258,12 @@ pub fn launch_swap() -> Result<(), String> {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
+        .creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
         .spawn()
         .map_err(|e| tr_fmt!("拉起换文件脚本失败：{e}", "Starting the swap script failed: {e}"))?;
+    // 记下子进程 PID 再放手（丢掉句柄不会杀掉子进程，它独立跑完）。
+    let pid = child.id();
+    drop(child);
+    crate::log::write(&tr_fmt!("换文件脚本已拉起，PowerShell PID={pid}", "Swap script started, PowerShell PID={pid}"));
     Ok(())
 }
