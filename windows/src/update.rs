@@ -221,8 +221,15 @@ fn prepare(latest: &Latest) -> Result<(), String> {
     Ok(())
 }
 
+/// 不弹控制台窗口（和 devices::run 同一个值）。
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// 拉起换文件脚本（独立进程，不等它结束）；界面紧接着退出本进程，脚本等进程
 /// 退出后换文件并重新打开新版。
+/// 注意：不要用 DETACHED_PROCESS，也不要继承本进程的 stdio——本程序是无控制台
+/// 的 GUI 程序，继承来的 stdio 句柄是无效的，PowerShell 起不来，脚本一次都没跑
+/// 过（真机两次实测 swap.log 都没生成）。devices::run 用 CREATE_NO_WINDOW +
+/// 管道/空 stdio，一直能跑；这里跟它保持一致。子进程本就独立，不随父进程退出。
 pub fn launch_swap() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let (swap, src, dst) = SWAP_JOB
@@ -243,7 +250,10 @@ pub fn launch_swap() -> Result<(), String> {
             &src.to_string_lossy(),
             &dst.to_string_lossy(),
         ])
-        .creation_flags(0x0000_0008) // DETACHED_PROCESS：不随本进程退出被带走
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|e| tr_fmt!("拉起换文件脚本失败：{e}", "Starting the swap script failed: {e}"))?;
     Ok(())
