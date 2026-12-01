@@ -115,6 +115,21 @@ final class FakeDisplays: PhoneDisplays {
         widths[id] = width
     }
 
+    /// 摆到排布最右边过的屏：pinToRight 只摆还没摆过去的（真的实现里看原点是不是已在最右边）
+    var pinned: Set<DisplayID> = []
+    /// 摆不成（配置事务失败）
+    var pinFails = false
+    /// 每次调用都记在这里（摆没摆成、动没动都记）；流水账里只记真动手的那一下
+    var pinAttempts: [DisplayID] = []
+    func pinToRight(_ id: DisplayID) async -> Bool {
+        pinAttempts.append(id)
+        guard !pinFails, widths[id] != nil else { return false }
+        guard !pinned.contains(id) else { return true }
+        journal.add("pin \(id)")
+        pinned.insert(id)
+        return true
+    }
+
     func bounds(_ id: DisplayID) -> CGRect? {
         guard let width = widths[id], let fit = fits[id] else { return nil }
         return CGRect(origin: Self.origin, size: fit.size(width: width))

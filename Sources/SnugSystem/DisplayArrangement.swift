@@ -21,6 +21,11 @@ public enum DisplayArrangement {
         return configure(now.mapValues { CGPoint(x: $0.x - shift.x, y: $0.y - shift.y) })
     }
 
+    /// 只把 id 摆到给定的原点（别的屏不动）。调用方不要在主线程上调：屏幕配置事务会卡住
+    public static func moveTo(_ id: DisplayID, origin: CGPoint) -> CGError {
+        configure([id: origin])
+    }
+
     /// 按记下的原点摆回去；记下之后才出现、或已经不在的屏不动
     public static func restore(_ saved: [DisplayID: CGPoint]) -> CGError {
         let online = origins()
