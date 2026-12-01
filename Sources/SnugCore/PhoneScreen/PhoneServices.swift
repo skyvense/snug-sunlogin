@@ -21,6 +21,9 @@ public protocol PhoneDisplays: AnyObject {
     func width(_ id: DisplayID) -> Int?
     /// 换到这一档的 2 倍模式（高按这块屏现在的比例），等界面认到新尺寸再返回。换不成只记日志：窗口照样能用，只是没铺满
     func setWidth(_ id: DisplayID, _ width: Int) async
+    /// 把这块手机屏摆到排布最右边（别的屏的原点不动）；已经在最右边就不动。
+    /// 摆过去返回 true，摆不成只记日志、返回 false
+    func pinToRight(_ id: DisplayID) async -> Bool
     /// 整块屏的范围（辅助功能坐标，左上原点）。撤屏前用它认出原本就在这块屏上的窗口
     func bounds(_ id: DisplayID) -> CGRect?
     /// 窗口该铺满的区域（辅助功能坐标，左上原点）：这块屏扣掉菜单栏和底部小横条

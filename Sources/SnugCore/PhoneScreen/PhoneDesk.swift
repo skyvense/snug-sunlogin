@@ -426,7 +426,9 @@ public final class PhoneDesk {
     /// 窗口还铺不铺满；撤屏没办完的接着办
     public func displaysChanged() {
         settleDisplays()
-        guard display != nil else { return }
+        guard let id = display?.id else { return }
+        // 配置一变 macOS 可能又把手机屏漂回物理屏中间：摆回最右边（已经在就什么都不做）
+        lane.run { await self.displays.pinToRight(id) }
         recheckGeneration += 1
         let generation = recheckGeneration
         pendingRecheck = Task {
@@ -551,6 +553,12 @@ public final class PhoneDesk {
             let id = try await displays.create(fit)
             display = (id, timeline.now)
             failures = 0
+            // macOS 建屏时把手机屏插到主屏左边、两块物理屏之间，左边的物理屏被顶开、
+            // 它上面的窗口跟着挪；先摆到排布最右边，别的屏的原点不动，后面的放回才对得上。
+            // 摆不成只记日志、照样往下走
+            if await !displays.pinToRight(id) {
+                Log.warn("手机屏 #\(id) 没摆到排布最右边，别的屏的窗口可能被顶开")
+            }
             // 加屏在远程中：别的屏可能正处在远程用的临时模式，只对本次登录设回
             await settle(before, after: "加屏", permanently: false)
             // 新屏从干净的提示开始：撤屏后才轮到的动作（比如盯着的退出排进队的放对话框）会在没屏时留下提示

@@ -13,7 +13,7 @@ struct PhoneDeskTests {
         rig.displays.onCreate = { [windows = rig.windows] in windows.setFrame(finder.key, phoneArea) }
         rig.desk.setWanted(true)
         await rig.desk.idle()
-        #expect(rig.journal.all == ["snapshot", "create", "restore"])
+        #expect(rig.journal.all == ["snapshot", "create", "pin 101", "restore"])
         #expect(rig.windows.window(finder.key)?.frame == finderHome)
         #expect(rig.desk.state.screen == .ready(101))
         #expect(rig.desk.state.listVisible)

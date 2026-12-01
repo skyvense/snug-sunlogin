@@ -123,6 +123,38 @@ public final class PhoneDisplayService: PhoneDisplays {
         }
     }
 
+    /// 把这块手机屏摆到排布最右边（见 DisplayPlacement）：macOS 建屏时把它插到主屏左边、
+    /// 两块物理屏之间，会把左边的物理屏顶开、它上面的窗口跟着挪。已经在最右边就不动。
+    /// 屏幕配置事务会卡住，不在主线程上做。摆过去返回 true，摆不成只记日志、返回 false
+    public func pinToRight(_ id: DisplayID) async -> Bool {
+        guard displays[id] != nil, let phone = bounds(id) else { return false }
+        let others = Self.onlineIDs().filter { $0 != id }.compactMap { self.bounds($0) }
+        let target = DisplayPlacement.rightEdgeOrigin(phone: phone, others: others)
+        guard abs(target.x - phone.origin.x) > 1 || abs(target.y - phone.origin.y) > 1 else { return true }
+        let error = await Self.offMain { DisplayArrangement.moveTo(id, origin: target) }
+        guard error == .success else {
+            Log.warn("手机屏 #\(id) 摆到排布最右边没成（CGError \(error.rawValue)），现在 \(DisplayMode.describe(id))")
+            return false
+        }
+        let moved = await poll(timeout: Self.screenUpdateTimeout, every: 0.1) {
+            guard let origin = self.bounds(id)?.origin else { return false }
+            return abs(origin.x - target.x) <= 1 && abs(origin.y - target.y) <= 1
+        }
+        if moved {
+            Log.info("手机屏 #\(id) 摆到排布最右边（原点 \(Int(target.x)),\(Int(target.y))）")
+        } else {
+            Log.warn("手机屏 #\(id) 摆到排布最右边没对上：现在 \(self.bounds(id)?.short ?? "?")，目标 (\(Int(target.x)),\(Int(target.y)))")
+        }
+        return moved
+    }
+
+    /// 屏幕配置事务不在主线程上做（会卡住）
+    private static func offMain(_ work: @escaping @Sendable () -> CGError) async -> CGError {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: work()) }
+        }
+    }
+
     public func bounds(_ id: DisplayID) -> CGRect? {
         // CGDisplayBounds 和辅助功能用的是同一套全局坐标（左上原点）；屏不在时是空框
         let rect = CGDisplayBounds(id)
