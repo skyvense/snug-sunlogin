@@ -138,7 +138,7 @@ struct PhoneDeskModeTests {
         rig.displays.onCreate = { [unowned displays = rig.displays] in displays.others[1] = redmi60 }
         rig.desk.setWanted(true)
         await rig.desk.idle()
-        #expect(rig.journal.all == ["snapshot", "create", "mode 1 \(redmi30)", "restore"])
+        #expect(rig.journal.all == ["snapshot", "create", "pin 101", "mode 1 \(redmi30)", "restore"])
         #expect(rig.displays.others == [1: redmi30, 3: hp])
     }
 
