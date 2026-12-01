@@ -259,3 +259,4 @@ metadata:
 - 修复（分支 fix/virtual-display-right，提交 0cc5df9 + 28d9677）：建屏后先把手机屏摆到排布最右边（DisplayArrangement.moveTo + SnugCore.DisplayPlacement.rightEdgeOrigin，别的屏原点不动），再做原有的放回；屏幕配置一变就检查，漂回去就再摆回来（已在最右边不动，DisplayWatcher 回调经 lane 串行）；摆不成只记日志、不卡住建屏。测试：DisplayPlacement 纯函数 5 例（报告人真实排布）+ PhoneDesk 摆屏行为 4 例；两处旧流水账断言加上 pin 101。
 - CI run 46618915574 绿（构建 + 全测）。待办：请机主在真机验证——建屏后左边屏窗口不再右移、左边不空；断开撤屏照常恢复；另注意鼠标从左屏到主屏不再经过一段看不见的虚拟屏。
 - HDR 丢失（2026-12-01 17:57 机主确认）：**虚拟屏一加上，左屏（G27M7Pro）的 HDR 配置就变了**——丢在建屏时，不是撤屏时。Snug 的 ScreenMode 没有 HDR 字段、放回看不出 HDR 变化，所以不会恢复；修复方向是建/撤屏前后快照各物理屏 HDR 状态、变了就用 MonitorPanel 的 setPreferHDRModes: 拨回去（与设旋转同一条私有框架路子）。取证：hdrprobe.m（~/workspace/hdr-probe/）连前/连入后/断开后各跑一次，重点是前两次的对比；撤屏后 HDR 是否自己回来，也看第三次的结果。Dock 换屏待机主答三点（从哪块换到哪块、建屏还是撤屏时换、Dock 在底部吗/「显示器具有单独的空间」开着吗）。
+- HDR 丢失续（2026-12-01 17:58 机主确认）：**每次撤屏后 HDR 都能自己回来**。即丢只在建屏时、恢复只在撤屏时，都是系统按屏幕组合套用记忆配置的行为；修复只需管建屏一侧（建屏前快照、建完拨回，放在窗口放回之前），撤屏一侧不用动。hdrprobe 仍待跑，作用只剩验证 MonitorPanel 的 setPreferHDRModes: 在 macOS 26 上可读可写。
