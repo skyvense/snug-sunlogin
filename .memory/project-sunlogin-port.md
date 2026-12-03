@@ -261,3 +261,4 @@ metadata:
 - HDR 丢失（2026-12-01 17:57 机主确认）：**虚拟屏一加上，左屏（G27M7Pro）的 HDR 配置就变了**——丢在建屏时，不是撤屏时。Snug 的 ScreenMode 没有 HDR 字段、放回看不出 HDR 变化，所以不会恢复；修复方向是建/撤屏前后快照各物理屏 HDR 状态、变了就用 MonitorPanel 的 setPreferHDRModes: 拨回去（与设旋转同一条私有框架路子）。取证：hdrprobe.m（~/workspace/hdr-probe/）连前/连入后/断开后各跑一次，重点是前两次的对比；撤屏后 HDR 是否自己回来，也看第三次的结果。Dock 换屏待机主答三点（从哪块换到哪块、建屏还是撤屏时换、Dock 在底部吗/「显示器具有单独的空间」开着吗）。
 - HDR 丢失续（2026-12-01 17:58 机主确认）：**每次撤屏后 HDR 都能自己回来**。即丢只在建屏时、恢复只在撤屏时，都是系统按屏幕组合套用记忆配置的行为；修复只需管建屏一侧（建屏前快照、建完拨回，放在窗口放回之前），撤屏一侧不用动。hdrprobe 仍待跑，作用只剩验证 MonitorPanel 的 setPreferHDRModes: 在 macOS 26 上可读可写。
 - v2.7.5（2026-12-01）：fix/virtual-display-right 已合入 main（d76b4dc），VERSION 2.7.5，README 加了虚拟屏固定在排布最右边的说明；main CI run 46623593634 绿；标签 v2.7.5 已推，Release 工作流等机主在 release 环境里审批，六资产验哈希后补记。feat/windows-app 已快进同步到 main（dccaad4）。
+- v2.7.5 已发布（2026-12-01 18:35）：机主在 release 环境里批了，Release 页显示 Latest，commit dccaad4；六个资产已下载核对——DMG 与 Windows zip 的 sha256 均 OK，update.json 在列。main 上多的 dc5ea37 只是本机的记录提交，不影响发版。
